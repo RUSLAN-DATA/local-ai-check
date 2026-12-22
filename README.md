@@ -1,8 +1,15 @@
 # local-ai-check
 
+[![npm version](https://img.shields.io/npm/v/local-ai-check.svg)](https://www.npmjs.com/package/local-ai-check)
+[![license](https://img.shields.io/npm/l/local-ai-check.svg)](LICENSE)
+[![node](https://img.shields.io/node/v/local-ai-check.svg)](https://www.npmjs.com/package/local-ai-check)
+
 Audit a local business website for AI visibility in ChatGPT, Gemini, and Perplexity.
 
 `local-ai-check` fetches a public URL and scores the signals assistants use to find, crawl, and cite a local business. It also generates starter files you can publish.
+
+- npm: [https://www.npmjs.com/package/local-ai-check](https://www.npmjs.com/package/local-ai-check)
+- GitHub: [https://github.com/RUSLAN-DATA/local-ai-check](https://github.com/RUSLAN-DATA/local-ai-check)
 
 ## Install
 

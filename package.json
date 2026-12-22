@@ -4,8 +4,13 @@
   "description": "Audit a local business website for AI visibility in ChatGPT, Gemini, and Perplexity.",
   "type": "module",
   "license": "MIT",
+  "author": "barskz",
+  "homepage": "https://github.com/RUSLAN-DATA/local-ai-check#readme",
+  "bugs": {
+    "url": "https://github.com/RUSLAN-DATA/local-ai-check/issues"
+  },
   "bin": {
-    "local-ai-check": "./dist/cli.js"
+    "local-ai-check": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -25,7 +30,10 @@
     "ai",
     "seo",
     "llms.txt",
+    "llms-txt",
+    "schema-org",
     "local-business",
+    "ai-visibility",
     "chatgpt",
     "gemini",
     "perplexity",
@@ -34,6 +42,9 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/RUSLAN-DATA/local-ai-check.git"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
