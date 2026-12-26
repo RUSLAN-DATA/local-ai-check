@@ -7,3 +7,6 @@ dist-tests/
 .DS_Store
 coverage/
 *.tgz
+.local-ai-check-history.json
+badge.svg
+local-ai-check-report.html

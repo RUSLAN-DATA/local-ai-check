@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 — 2026-12-26
+
+- Add owner-friendly audit and generate notes with `--lang de|en|ru`. The original `audit` and `generate` commands stay compatible; new behaviour is opt-in through flags and commands.
+- Add `--format text|html|pdf|json`. HTML is a self-contained printable report. JSON uses format version `1.0.0`. Local PDF generation is not included; the HTML report has a print button.
+- Add `compare` to score your site against competitors and list what your site is missing.
+- Add `badge` to write a static `badge.svg` plus Markdown and HTML snippets.
+- Add a GitHub Action with `url`, `lang`, and `min-score`.
+- Warn, without deducting points, about a weak phone number, an address without city or postal code, missing opening hours, a schema name that does not match the page, missing Google Maps or social links, and for Person a missing job title or LinkedIn/GitHub link.
+- Add `--history` to store scores in `.local-ai-check-history.json` and show the change since the last run. The tool has no telemetry.
+
 ## 0.2.0 — 2026-12-26
 
 Thanks to Jean-Claude Müller and Thivjan Subasharan for the public critique and concrete suggestions.

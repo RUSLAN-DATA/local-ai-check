@@ -1,7 +1,7 @@
 {
   "name": "local-ai-check",
-  "version": "0.2.0",
-  "description": "Audit a local business website for AI visibility in ChatGPT, Gemini, and Perplexity.",
+  "version": "0.3.0",
+  "description": "Check whether ChatGPT, Gemini, and Perplexity can find a local business website, in language the owner understands.",
   "type": "module",
   "license": "MIT",
   "author": "barskz",
@@ -15,7 +15,9 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md",
+    "action.yml"
   ],
   "engines": {
     "node": ">=18"

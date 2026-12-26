@@ -63,6 +63,26 @@ export interface SchemaEntity {
   email: string;
   jobTitle: string;
   hasAddress: boolean;
+  addressLocality: string;
+  postalCode: string;
+  hasOpeningHours: boolean;
+  sameAs: string[];
+}
+
+export type SchemaWarningCode =
+  | "empty-name"
+  | "phone"
+  | "url-mismatch"
+  | "address"
+  | "hours"
+  | "name-mismatch"
+  | "same-as"
+  | "person-job-title"
+  | "person-profiles";
+
+export interface SchemaWarning {
+  code: SchemaWarningCode;
+  detail: string;
 }
 
 export interface PageSignals {
@@ -79,7 +99,8 @@ export interface PageSignals {
   hasQualifyingSchema: boolean;
   hasFaqPage: boolean;
   schemaEntity: SchemaEntity | null;
-  schemaWarnings: string[];
+  schemaWarnings: SchemaWarning[];
+  pageName: string;
 }
 
 function decodeHtml(value: string): string {
@@ -148,6 +169,33 @@ function hasAddress(value: unknown): boolean {
   return ["streetAddress", "addressLocality", "postalCode", "addressCountry"].some(
     (key) => asString(record[key]).length > 0,
   );
+}
+
+function addressField(value: unknown, key: string): string {
+  if (!value || typeof value !== "object") {
+    return "";
+  }
+  return asString((value as Record<string, unknown>)[key]);
+}
+
+function sameAsList(value: unknown): string[] {
+  if (typeof value === "string" && value.trim()) {
+    return [value.trim()];
+  }
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+  }
+  return [];
+}
+
+function hasOpeningHours(record: Record<string, unknown>): boolean {
+  return Boolean(record.openingHours || record.openingHoursSpecification);
+}
+
+function pageNameFromHtml(html: string): string {
+  const title = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "";
+  const og = html.match(/<meta\b[^>]*property\s*=\s*["']og:title["'][^>]*>/i)?.[0] ?? "";
+  return decodeHtml(attr(og, "content") || title.replace(/<[^>]+>/g, ""));
 }
 
 function collectNodes(node: unknown, into: Record<string, unknown>[]): void {
@@ -233,6 +281,10 @@ function toLocalBusiness(record: Record<string, unknown>): SchemaEntity | null {
     email: asString(record.email),
     jobTitle: "",
     hasAddress: hasAddress(record.address),
+    addressLocality: addressField(record.address, "addressLocality"),
+    postalCode: addressField(record.address, "postalCode"),
+    hasOpeningHours: hasOpeningHours(record),
+    sameAs: sameAsList(record.sameAs),
   };
 }
 
@@ -250,6 +302,10 @@ function toPerson(record: Record<string, unknown>): SchemaEntity | null {
     email: asString(record.email),
     jobTitle: asString(record.jobTitle),
     hasAddress: hasAddress(record.address),
+    addressLocality: addressField(record.address, "addressLocality"),
+    postalCode: addressField(record.address, "postalCode"),
+    hasOpeningHours: hasOpeningHours(record),
+    sameAs: sameAsList(record.sameAs),
   };
 }
 
@@ -276,27 +332,90 @@ export function looksLikePhone(value: string): boolean {
   return digits.length >= 6;
 }
 
+function namesLooselyMatch(schemaName: string, pageName: string): boolean {
+  const normalize = (value: string) =>
+    value.toLowerCase().replace(/[^a-z0-9а-яёäöüß]+/gi, " ").trim();
+  const left = normalize(schemaName);
+  const right = normalize(pageName);
+  if (!left || !right) {
+    return true;
+  }
+  return left.includes(right) || right.includes(left);
+}
+
+function hasProfileLink(sameAs: string[], needles: string[]): boolean {
+  return sameAs.some((url) => needles.some((needle) => url.toLowerCase().includes(needle)));
+}
+
 export function schemaQualityWarnings(
   entity: SchemaEntity,
   pageUrl: string,
-): string[] {
-  const warnings: string[] = [];
+  pageName = "",
+): SchemaWarning[] {
+  const warnings: SchemaWarning[] = [];
   if (!entity.name) {
-    warnings.push(`${entity.type} name is empty.`);
+    warnings.push({ code: "empty-name", detail: `${entity.type} name is empty.` });
   }
   if (entity.telephone && !looksLikePhone(entity.telephone)) {
-    warnings.push(`${entity.type} telephone does not look like a phone number.`);
+    warnings.push({
+      code: "phone",
+      detail: `${entity.type} telephone does not look like a phone number.`,
+    });
   }
   if (entity.url) {
     const pageHost = hostnameOf(pageUrl);
     const schemaHost = hostnameOf(entity.url);
     if (pageHost && schemaHost && pageHost !== schemaHost) {
-      warnings.push(
-        `${entity.type} url host ${schemaHost} does not match audited domain ${pageHost}.`,
-      );
+      warnings.push({
+        code: "url-mismatch",
+        detail: `${entity.type} url host ${schemaHost} does not match audited domain ${pageHost}.`,
+      });
     }
   }
+  if (entity.kind === "LocalBusiness" && (!entity.addressLocality || !entity.postalCode)) {
+    warnings.push({
+      code: "address",
+      detail: `${entity.type} address is missing a city or postal code.`,
+    });
+  }
+  if (entity.kind === "LocalBusiness" && !entity.hasOpeningHours) {
+    warnings.push({
+      code: "hours",
+      detail: `${entity.type} opening hours are missing.`,
+    });
+  }
+  if (entity.name && pageName && !namesLooselyMatch(entity.name, pageName)) {
+    warnings.push({
+      code: "name-mismatch",
+      detail: `${entity.type} name does not match the name on the page.`,
+    });
+  }
+  if (
+    entity.kind === "LocalBusiness" &&
+    !hasProfileLink(entity.sameAs, ["google.", "maps.google", "facebook.", "instagram.", "linkedin."])
+  ) {
+    warnings.push({
+      code: "same-as",
+      detail: `${entity.type} has no sameAs links to Google Maps or social profiles.`,
+    });
+  }
+  if (entity.kind === "Person" && !entity.jobTitle) {
+    warnings.push({ code: "person-job-title", detail: "Person jobTitle is missing." });
+  }
+  if (
+    entity.kind === "Person" &&
+    !hasProfileLink(entity.sameAs, ["linkedin.", "github."])
+  ) {
+    warnings.push({
+      code: "person-profiles",
+      detail: "Person has no LinkedIn or GitHub profile links.",
+    });
+  }
   return warnings;
+}
+
+export function formatSchemaWarnings(warnings: SchemaWarning[]): string {
+  return warnings.map((warning) => warning.detail).join(" ");
 }
 
 export function findSchemaEntity(html: string): SchemaEntity | null {
@@ -337,6 +456,7 @@ export function parsePageSignals(html: string, pageUrl = ""): PageSignals {
     schemaEntity &&
     ((schemaEntity.kind === "LocalBusiness" && isCompleteLocalBusiness(schemaEntity)) ||
       (schemaEntity.kind === "Person" && isCompletePerson(schemaEntity)));
+  const pageName = pageNameFromHtml(html);
 
   return {
     metaDescription: description && description.length > 0 ? description : null,
@@ -352,7 +472,8 @@ export function parsePageSignals(html: string, pageUrl = ""): PageSignals {
     hasQualifyingSchema: Boolean(complete),
     hasFaqPage: lowered.includes("faqpage"),
     schemaEntity,
-    schemaWarnings: schemaEntity ? schemaQualityWarnings(schemaEntity, pageUrl) : [],
+    schemaWarnings: schemaEntity ? schemaQualityWarnings(schemaEntity, pageUrl, pageName) : [],
+    pageName,
   };
 }
 

@@ -22,7 +22,9 @@ describe("parsePageSignals", () => {
             "name": "Berlin Dental",
             "url": "https://berlin-dental.example",
             "telephone": "+49 30 123456",
-            "address": { "@type": "PostalAddress", "addressLocality": "Berlin" }
+            "address": { "@type": "PostalAddress", "addressLocality": "Berlin", "postalCode": "10115" },
+            "openingHours": "Mo-Fr 09:00-18:00",
+            "sameAs": ["https://maps.google.com/?q=Berlin+Dental"]
           },
           { "@type": "FAQPage", "mainEntity": [] }
         ]
@@ -50,7 +52,8 @@ describe("parsePageSignals", () => {
           "name": "Ruslan Example",
           "jobTitle": "IT-Systemadministrator",
           "url": "https://ruslan.example",
-          "email": "hello@ruslan.example"
+          "email": "hello@ruslan.example",
+          "sameAs": ["https://github.com/example"]
         }
       </script>`;
     const signals = parsePageSignals(html, "https://ruslan.example");

@@ -1,27 +1,50 @@
 #!/usr/bin/env node
+import { appendFile, writeFile } from "node:fs/promises";
 import { auditSite, formatAuditReport } from "./audit.js";
+import { writeBadge } from "./badge.js";
+import { compareSites, formatCompareJson, formatCompareText } from "./compare.js";
 import { defaultFetch, joinUrl, normalizeSiteUrl, siteOrigin } from "./fetch.js";
 import {
   formatGeneratedAssets,
   generateAssets,
   parseGenerateInput,
 } from "./generate.js";
+import { appendHistory } from "./history.js";
+import { messages, parseLang } from "./i18n.js";
+import {
+  formatHtmlReport,
+  formatJsonReport,
+  formatOwnerText,
+} from "./report.js";
+import type { HistoryDelta, ReportFormat, ReportLang } from "./types.js";
+
+const BOOLEAN_FLAGS = new Set(["history", "help"]);
 
 function printHelp(): void {
   console.log(`local-ai-check — audit a local business website for AI visibility
 
 Usage:
   npx local-ai-check <url>
+  npx local-ai-check <url> --lang de --format html
+  npx local-ai-check compare my-site.de competitor1.de competitor2.de
+  npx local-ai-check badge my-site.de
   npx local-ai-check generate --name "Name" --city "City" --phone "+49..." --url "https://..."
 
 Commands:
   <url>        Check /llms.txt, AI crawlers in robots.txt, LocalBusiness or
                Person JSON-LD, FAQPage JSON-LD, sitemap.xml, meta description,
                and Open Graph.
+  compare      Compare your site with competitors and list what you are missing.
+  badge        Write badge.svg plus Markdown and HTML snippets.
   generate     Print llms.txt, robots.txt additions, and LocalBusiness JSON-LD.
 
 Options:
-  -h, --help   Show this help
+  --lang de|en|ru          Owner-friendly report language. Default audit text stays English.
+  --format text|html|pdf|json
+  --history                Save the score locally and show the change since last time.
+  --min-score <n>          Exit with code 2 when the score is below this value.
+  --out <file>             Write HTML output to a file.
+  -h, --help               Show this help
 `);
 }
 
@@ -36,6 +59,10 @@ function parseFlags(argv: string[]): { flags: Record<string, string>; rest: stri
     }
     if (token.startsWith("--")) {
       const key = token.slice(2);
+      if (BOOLEAN_FLAGS.has(key)) {
+        flags[key] = "true";
+        continue;
+      }
       const next = argv[i + 1];
       if (!next || next.startsWith("-")) {
         throw new Error(`Missing value for --${key}`);
@@ -47,6 +74,75 @@ function parseFlags(argv: string[]): { flags: Record<string, string>; rest: stri
     rest.push(token);
   }
   return { flags, rest };
+}
+
+function parseFormat(value: string | undefined): ReportFormat {
+  if (!value) {
+    return "text";
+  }
+  if (value === "text" || value === "html" || value === "pdf" || value === "json") {
+    return value;
+  }
+  throw new Error("Unsupported --format. Use text, html, pdf, or json.");
+}
+
+function ownerMode(flags: Record<string, string>, format: ReportFormat): boolean {
+  return Boolean(flags.lang) || format !== "text";
+}
+
+async function writeGithubSummary(text: string): Promise<void> {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (!summaryPath) {
+    return;
+  }
+  await appendFile(summaryPath, `${text}\n`, "utf8");
+}
+
+async function renderAudit(
+  reportUrl: string,
+  flags: Record<string, string>,
+): Promise<number> {
+  const format = parseFormat(flags.format);
+  const lang: ReportLang = flags.lang ? parseLang(flags.lang) : "en";
+  const report = await auditSite(reportUrl, defaultFetch);
+  const history: HistoryDelta | null = flags.history ? await appendHistory(report) : null;
+  const minScore = flags["min-score"] ? Number(flags["min-score"]) : null;
+  if (minScore !== null && Number.isNaN(minScore)) {
+    throw new Error("--min-score must be a number.");
+  }
+
+  let output = "";
+  if (format === "json") {
+    output = formatJsonReport(report, lang, history);
+    process.stdout.write(output);
+  } else if (format === "html" || format === "pdf") {
+    output = formatHtmlReport(report, lang, history);
+    const outFile = flags.out ?? "local-ai-check-report.html";
+    await writeFile(outFile, output, "utf8");
+    if (format === "pdf") {
+      process.stdout.write(`${messages(lang).pdfHint}\nWrote ${outFile}\n`);
+    } else {
+      process.stdout.write(`Wrote ${outFile}\n`);
+    }
+  } else if (ownerMode(flags, format)) {
+    output = formatOwnerText(report, lang, history);
+    process.stdout.write(output);
+  } else {
+    output = formatAuditReport(report);
+    if (history) {
+      output += `\nHistory: ${history.previousScore} -> ${history.currentScore} (${history.delta >= 0 ? "+" : ""}${history.delta})\n`;
+    }
+    process.stdout.write(output);
+  }
+
+  await writeGithubSummary(
+    `## local-ai-check\n\n**${report.url}**: ${report.score}/${report.maxScore}\n`,
+  );
+
+  if (minScore !== null && report.score < minScore) {
+    return 2;
+  }
+  return report.score === report.maxScore ? 0 : 2;
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -62,7 +158,44 @@ async function main(argv: string[]): Promise<number> {
     const siteUrl = normalizeSiteUrl(input.url);
     const robots = await defaultFetch(joinUrl(siteOrigin(siteUrl), "/robots.txt"));
     const assets = generateAssets(input, robots.ok ? robots.body : null);
-    process.stdout.write(formatGeneratedAssets(assets));
+    if (flags.lang) {
+      const copy = messages(parseLang(flags.lang));
+      process.stdout.write(`${copy.generateIntro}\n\n`);
+      process.stdout.write(formatGeneratedAssets(assets));
+      if (assets.robotsWarnings.length > 0) {
+        process.stdout.write(`\n${copy.generateRobotsWarning}\n`);
+      }
+    } else {
+      process.stdout.write(formatGeneratedAssets(assets));
+    }
+    return 0;
+  }
+
+  if (rest[0] === "compare") {
+    const urls = rest.slice(1).map((value) => normalizeSiteUrl(value));
+    const lang = flags.lang ? parseLang(flags.lang) : "en";
+    const format = parseFormat(flags.format);
+    const result = await compareSites(urls, defaultFetch);
+    if (format === "json") {
+      process.stdout.write(formatCompareJson(result, lang));
+    } else {
+      process.stdout.write(formatCompareText(result, flags.lang || format !== "text" ? lang : "en"));
+    }
+    return 0;
+  }
+
+  if (rest[0] === "badge") {
+    if (!rest[1]) {
+      throw new Error("badge needs a website URL.");
+    }
+    const lang = flags.lang ? parseLang(flags.lang) : "en";
+    const report = await auditSite(normalizeSiteUrl(rest[1]), defaultFetch);
+    const badge = await writeBadge(report, lang);
+    process.stdout.write(
+      [`Wrote ${badge.svgPath}`, "", "Markdown:", badge.markdown, "", "HTML:", badge.html, ""].join(
+        "\n",
+      ),
+    );
     return 0;
   }
 
@@ -71,10 +204,7 @@ async function main(argv: string[]): Promise<number> {
     return 1;
   }
 
-  const siteUrl = normalizeSiteUrl(rest[0]);
-  const report = await auditSite(siteUrl, defaultFetch);
-  process.stdout.write(formatAuditReport(report));
-  return report.score === report.maxScore ? 0 : 2;
+  return renderAudit(normalizeSiteUrl(rest[0]), flags);
 }
 
 main(process.argv.slice(2))

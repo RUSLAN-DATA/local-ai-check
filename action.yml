@@ -1,0 +1,33 @@
+name: local-ai-check
+description: Audit a public website for AI visibility and fail when the score is below a threshold.
+author: RUSLAN-DATA
+branding:
+  icon: check-circle
+  color: green
+inputs:
+  url:
+    description: Public website URL to audit
+    required: true
+  lang:
+    description: Report language, de, en, or ru
+    required: false
+    default: en
+  min-score:
+    description: Fail the job when the score is below this value
+    required: false
+    default: "0"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+    - name: Build local-ai-check
+      shell: bash
+      run: |
+        npm ci --prefix "${GITHUB_ACTION_PATH}"
+        npm run build --prefix "${GITHUB_ACTION_PATH}"
+    - name: Audit website
+      shell: bash
+      run: |
+        node "${GITHUB_ACTION_PATH}/dist/cli.js" "${{ inputs.url }}" --lang "${{ inputs.lang }}" --format json --min-score "${{ inputs.min-score }}"

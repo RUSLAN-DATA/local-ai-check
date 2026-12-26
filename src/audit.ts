@@ -1,6 +1,7 @@
 import { joinUrl, siteOrigin } from "./fetch.js";
 import {
   isCompleteLocalBusiness,
+  formatSchemaWarnings,
   isCompletePerson,
   looksLikeLlmsTxt,
   looksLikeSitemap,
@@ -125,7 +126,7 @@ export async function auditSite(
       (entity.kind === "Person" && isCompletePerson(entity)));
   const warningText =
     signals.schemaWarnings.length > 0
-      ? ` Warnings: ${signals.schemaWarnings.join(" ")}`
+      ? ` Warnings: ${formatSchemaWarnings(signals.schemaWarnings)}`
       : "";
 
   checks.push(
@@ -256,6 +257,8 @@ export async function auditSite(
     score,
     maxScore: maxScore || 100,
     checks,
+    schemaWarnings: signals.schemaWarnings,
+    checkedAt: new Date().toISOString(),
   };
 }
 

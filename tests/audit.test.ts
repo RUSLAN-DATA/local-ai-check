@@ -31,6 +31,7 @@ describe("auditSite", () => {
   it("scores a complete local business site at 100", async () => {
     const html = `
       <html><head>
+        <title>Mitte Bakery</title>
         ${completeHead}
         <script type="application/ld+json">
           {
@@ -38,7 +39,9 @@ describe("auditSite", () => {
             "name":"Mitte Bakery",
             "url":"https://mitte-bakery.example",
             "telephone":"+49 30 123456",
-            "address":{"@type":"PostalAddress","addressLocality":"Berlin"}
+            "address":{"@type":"PostalAddress","addressLocality":"Berlin","postalCode":"10115"},
+            "openingHours":"Mo-Fr 08:00-18:00",
+            "sameAs":["https://maps.google.com/?q=Mitte+Bakery"]
           }
         </script>
         <script type="application/ld+json">

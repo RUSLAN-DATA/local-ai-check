@@ -28,11 +28,39 @@ export interface CheckResult {
   fix?: string;
 }
 
+export type ReportLang = "de" | "en" | "ru";
+export type ReportFormat = "text" | "html" | "pdf" | "json";
+
 export interface AuditReport {
   url: string;
   score: number;
   maxScore: number;
   checks: CheckResult[];
+  schemaWarnings?: Array<{ code: string; detail: string }>;
+  checkedAt?: string;
+}
+
+export interface HistoryDelta {
+  previousScore: number;
+  currentScore: number;
+  delta: number;
+  previousCheckedAt: string;
+  fixed: string[];
+  regressed: string[];
+}
+
+export interface JsonAuditReport {
+  formatVersion: "1.0.0";
+  tool: "local-ai-check";
+  toolVersion: string;
+  lang: ReportLang;
+  url: string;
+  score: number;
+  maxScore: number;
+  checkedAt: string;
+  checks: CheckResult[];
+  warnings: Array<{ code: string; detail: string }>;
+  history: HistoryDelta | null;
 }
 
 export interface GenerateInput {
