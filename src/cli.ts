@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { auditSite, formatAuditReport } from "./audit.js";
-import { defaultFetch, normalizeSiteUrl } from "./fetch.js";
+import { defaultFetch, joinUrl, normalizeSiteUrl, siteOrigin } from "./fetch.js";
 import {
   formatGeneratedAssets,
   generateAssets,
@@ -15,8 +15,9 @@ Usage:
   npx local-ai-check generate --name "Name" --city "City" --phone "+49..." --url "https://..."
 
 Commands:
-  <url>        Check /llms.txt, AI crawlers in robots.txt, LocalBusiness and
-               FAQPage JSON-LD, sitemap.xml, meta description, and Open Graph.
+  <url>        Check /llms.txt, AI crawlers in robots.txt, LocalBusiness or
+               Person JSON-LD, FAQPage JSON-LD, sitemap.xml, meta description,
+               and Open Graph.
   generate     Print llms.txt, robots.txt additions, and LocalBusiness JSON-LD.
 
 Options:
@@ -57,7 +58,10 @@ async function main(argv: string[]): Promise<number> {
   }
 
   if (rest[0] === "generate") {
-    const assets = generateAssets(parseGenerateInput(flags));
+    const input = parseGenerateInput(flags);
+    const siteUrl = normalizeSiteUrl(input.url);
+    const robots = await defaultFetch(joinUrl(siteOrigin(siteUrl), "/robots.txt"));
+    const assets = generateAssets(input, robots.ok ? robots.body : null);
     process.stdout.write(formatGeneratedAssets(assets));
     return 0;
   }

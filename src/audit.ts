@@ -1,7 +1,18 @@
 import { joinUrl, siteOrigin } from "./fetch.js";
-import { looksLikeLlmsTxt, looksLikeSitemap, parsePageSignals } from "./html.js";
-import { evaluateAiCrawlers } from "./robots.js";
+import {
+  isCompleteLocalBusiness,
+  isCompletePerson,
+  looksLikeLlmsTxt,
+  looksLikeSitemap,
+  parsePageSignals,
+} from "./html.js";
+import { evaluateAiCrawlers, formatCrawlerReport } from "./robots.js";
 import type { AuditReport, CheckResult, FetchLike } from "./types.js";
+
+const LLMS_NOTE =
+  "llms.txt is a structured card for AI systems; according to Google it does not improve ranking in regular Google search.";
+const SCORE_NOTE =
+  "A high score means the site is technically ready for AI search, not a guarantee that ChatGPT or Perplexity will recommend the company.";
 
 function result(
   partial: Omit<CheckResult, "status"> & { status?: CheckResult["status"] },
@@ -35,7 +46,7 @@ export async function auditSite(
         title: "/llms.txt",
         points: 15,
         maxPoints: 15,
-        detail: "Found a usable /llms.txt file for AI assistants.",
+        detail: `Found a usable /llms.txt file for AI assistants. ${LLMS_NOTE}`,
       }),
     );
   } else {
@@ -46,8 +57,8 @@ export async function auditSite(
         points: 0,
         maxPoints: 15,
         detail: llms.ok
-          ? "/llms.txt was reachable but did not look like a useful llms.txt file."
-          : `/llms.txt was not found (HTTP ${llms.status || "error"}).`,
+          ? `/llms.txt was reachable but did not look like a useful llms.txt file. ${LLMS_NOTE}`
+          : `/llms.txt was not found (HTTP ${llms.status || "error"}). ${LLMS_NOTE}`,
         fix: "Publish /llms.txt with the business name, city, phone, URL, and key pages.",
       }),
     );
@@ -55,9 +66,15 @@ export async function auditSite(
 
   const robotsBody = robots.ok ? robots.body : null;
   const crawlerAccess = evaluateAiCrawlers(robotsBody);
-  const allowedCount = crawlerAccess.filter((item) => item.allowed).length;
-  const crawlerPoints = allowedCount * 5;
-  const blocked = crawlerAccess.filter((item) => !item.allowed).map((item) => item.crawler);
+  const required = crawlerAccess.filter((item) => item.required);
+  const recommended = crawlerAccess.filter((item) => !item.required);
+  const allowedRequired = required.filter((item) => item.allowed).length;
+  const crawlerPoints = Math.round((allowedRequired / required.length) * 20);
+  const blockedRequired = required.filter((item) => !item.allowed).map((item) => item.crawler);
+  const blockedRecommended = recommended
+    .filter((item) => !item.allowed)
+    .map((item) => item.crawler);
+  const crawlerDetail = formatCrawlerReport(crawlerAccess);
   checks.push(
     result({
       id: "robots-ai",
@@ -65,19 +82,23 @@ export async function auditSite(
       points: crawlerPoints,
       maxPoints: 20,
       detail:
-        blocked.length === 0
+        blockedRequired.length === 0 && blockedRecommended.length === 0
           ? robots.ok
-            ? "GPTBot, ClaudeBot, PerplexityBot, and Google-Extended can crawl the homepage."
-            : "No robots.txt found; AI crawlers are allowed by default."
-          : `Blocked crawlers: ${blocked.join(", ")}.`,
+            ? crawlerDetail
+            : `No robots.txt found; AI crawlers are allowed by default. ${crawlerDetail}`
+          : crawlerDetail,
       fix:
-        blocked.length === 0 && robots.ok
+        blockedRequired.length === 0 && blockedRecommended.length === 0 && robots.ok
           ? undefined
-          : blocked.length > 0
-            ? `Allow ${blocked.join(", ")} in robots.txt (Allow: /).`
-            : "Add explicit Allow rules for GPTBot, ClaudeBot, PerplexityBot, and Google-Extended.",
+          : blockedRequired.length > 0 || blockedRecommended.length > 0
+            ? `Allow ${[...blockedRequired, ...blockedRecommended].join(", ")} in robots.txt (Allow: /).`
+            : "Add explicit Allow rules for GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, ChatGPT-User, and CCBot.",
       status:
-        blocked.length === 0 ? (robots.ok ? "pass" : "warn") : allowedCount > 0 ? "warn" : "fail",
+        blockedRequired.length > 0
+          ? "fail"
+          : blockedRecommended.length > 0 || !robots.ok
+            ? "warn"
+            : "pass",
     }),
   );
 
@@ -96,16 +117,30 @@ export async function auditSite(
   }
 
   const html = homepage.ok ? homepage.body : "";
-  const signals = parsePageSignals(html);
+  const signals = parsePageSignals(html, siteUrl);
+  const entity = signals.schemaEntity;
+  const complete =
+    entity &&
+    ((entity.kind === "LocalBusiness" && isCompleteLocalBusiness(entity)) ||
+      (entity.kind === "Person" && isCompletePerson(entity)));
+  const warningText =
+    signals.schemaWarnings.length > 0
+      ? ` Warnings: ${signals.schemaWarnings.join(" ")}`
+      : "";
 
   checks.push(
-    signals.hasLocalBusiness
+    complete && entity
       ? result({
           id: "local-business",
           title: "LocalBusiness JSON-LD",
           points: 20,
           maxPoints: 20,
-          detail: `Found LocalBusiness schema (${signals.jsonLdTypes.join(", ")}).`,
+          status: signals.schemaWarnings.length > 0 ? "warn" : "pass",
+          detail: `Found ${entity.type} schema (${signals.jsonLdTypes.join(", ")}).${warningText}`,
+          fix:
+            signals.schemaWarnings.length > 0
+              ? "Review schema name, telephone, and url. Quality warnings do not change the score."
+              : undefined,
         })
       : result({
           id: "local-business",
@@ -113,9 +148,11 @@ export async function auditSite(
           points: 0,
           maxPoints: 20,
           detail: homepage.ok
-            ? "No schema.org LocalBusiness JSON-LD found on the homepage."
+            ? entity
+              ? `Found ${entity.type} schema, but required fields are incomplete.${warningText}`
+              : "No schema.org LocalBusiness or Person JSON-LD found on the homepage."
             : "Skipped because the homepage could not be fetched.",
-          fix: "Add LocalBusiness JSON-LD with name, address, telephone, and url.",
+          fix: "Add LocalBusiness JSON-LD with name, address, telephone, and url, or Person JSON-LD with name, jobTitle, url, and email or telephone.",
         }),
   );
 
@@ -247,5 +284,9 @@ export function formatAuditReport(report: AuditReport): string {
     }
   }
   lines.push("");
+  lines.push(SCORE_NOTE);
+  lines.push("");
   return lines.join("\n");
 }
+
+export { LLMS_NOTE, SCORE_NOTE };

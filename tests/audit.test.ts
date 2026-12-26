@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { auditSite } from "../src/audit.js";
+import { auditSite, formatAuditReport } from "../src/audit.js";
 import type { FetchLike } from "../src/types.js";
 
 function mockFetch(pages: Record<string, { status: number; body: string; contentType?: string }>): FetchLike {
@@ -19,17 +19,27 @@ function mockFetch(pages: Record<string, { status: number; body: string; content
   };
 }
 
+const completeHead = `
+  <meta name="description" content="Bakery in Berlin">
+  <meta property="og:title" content="Mitte Bakery">
+  <meta property="og:description" content="Bakery in Berlin">
+  <meta property="og:url" content="https://mitte-bakery.example/">
+  <meta property="og:image" content="https://mitte-bakery.example/og.jpg">
+`;
+
 describe("auditSite", () => {
   it("scores a complete local business site at 100", async () => {
     const html = `
       <html><head>
-        <meta name="description" content="Bakery in Berlin">
-        <meta property="og:title" content="Mitte Bakery">
-        <meta property="og:description" content="Bakery in Berlin">
-        <meta property="og:url" content="https://mitte-bakery.example/">
-        <meta property="og:image" content="https://mitte-bakery.example/og.jpg">
+        ${completeHead}
         <script type="application/ld+json">
-          {"@type":"LocalBusiness","name":"Mitte Bakery"}
+          {
+            "@type":"LocalBusiness",
+            "name":"Mitte Bakery",
+            "url":"https://mitte-bakery.example",
+            "telephone":"+49 30 123456",
+            "address":{"@type":"PostalAddress","addressLocality":"Berlin"}
+          }
         </script>
         <script type="application/ld+json">
           {"@type":"FAQPage","mainEntity":[]}
@@ -61,5 +71,54 @@ describe("auditSite", () => {
     assert.equal(report.score, 100);
     assert.equal(report.maxScore, 100);
     assert.ok(report.checks.every((check) => check.status === "pass"));
+    assert.match(formatAuditReport(report), /does not improve ranking in regular Google search/);
+    assert.match(formatAuditReport(report), /not a guarantee that ChatGPT or Perplexity/);
+  });
+
+  it("fails robots.txt when OAI-SearchBot is blocked and names the crawler", async () => {
+    const report = await auditSite(
+      "https://blocked.example",
+      mockFetch({
+        "https://blocked.example/": { status: 200, body: "<html></html>" },
+        "https://blocked.example/robots.txt": {
+          status: 200,
+          body: "User-agent: *\nAllow: /\n\nUser-agent: OAI-SearchBot\nDisallow: /\n",
+          contentType: "text/plain",
+        },
+      }),
+    );
+    const robots = report.checks.find((check) => check.id === "robots-ai");
+    assert.equal(robots?.status, "fail");
+    assert.match(robots?.detail ?? "", /OAI-SearchBot/);
+    assert.match(formatAuditReport(report), /OAI-SearchBot/);
+  });
+
+  it("passes schema when complete Person JSON-LD is present", async () => {
+    const report = await auditSite(
+      "https://person.example",
+      mockFetch({
+        "https://person.example/": {
+          status: 200,
+          body: `<script type="application/ld+json">
+            {"@type":"Person","name":"Ada","jobTitle":"Consultant","url":"https://person.example","telephone":"+49 30 123456"}
+          </script>`,
+        },
+      }),
+    );
+    const schema = report.checks.find((check) => check.id === "local-business");
+    assert.equal(schema?.points, 20);
+    assert.match(schema?.detail ?? "", /Person/);
+  });
+
+  it("fails schema when the homepage has no JSON-LD", async () => {
+    const report = await auditSite(
+      "https://noschema.example",
+      mockFetch({
+        "https://noschema.example/": { status: 200, body: "<html><head></head></html>" },
+      }),
+    );
+    const schema = report.checks.find((check) => check.id === "local-business");
+    assert.equal(schema?.status, "fail");
+    assert.equal(schema?.points, 0);
   });
 });

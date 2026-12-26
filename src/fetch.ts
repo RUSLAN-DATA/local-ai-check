@@ -1,7 +1,7 @@
 import type { FetchLike, FetchedResource } from "./types.js";
 
 const USER_AGENT =
-  "local-ai-check/0.1.0 (+https://github.com/RUSLAN-DATA/local-ai-check; AI visibility auditor)";
+  "local-ai-check/0.2.0 (+https://github.com/RUSLAN-DATA/local-ai-check; AI visibility auditor)";
 
 export function normalizeSiteUrl(input: string): string {
   const trimmed = input.trim();

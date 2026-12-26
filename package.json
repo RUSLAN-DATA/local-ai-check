@@ -1,6 +1,6 @@
 {
   "name": "local-ai-check",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Audit a local business website for AI visibility in ChatGPT, Gemini, and Perplexity.",
   "type": "module",
   "license": "MIT",

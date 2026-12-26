@@ -1,4 +1,4 @@
-import { generateRobotsAdditions } from "./robots.js";
+import { buildRobotsPatch } from "./robots.js";
 import type { GeneratedAssets, GenerateInput } from "./types.js";
 
 function requireField(value: string | undefined, flag: string): string {
@@ -18,7 +18,10 @@ export function parseGenerateInput(flags: Record<string, string>): GenerateInput
   };
 }
 
-export function generateAssets(input: GenerateInput): GeneratedAssets {
+export function generateAssets(
+  input: GenerateInput,
+  existingRobots: string | null = null,
+): GeneratedAssets {
   const llmsTxt = [
     `# ${input.name}`,
     "",
@@ -52,18 +55,31 @@ export function generateAssets(input: GenerateInput): GeneratedAssets {
     },
   };
 
+  const robotsPatch = buildRobotsPatch(existingRobots);
+
   return {
     llmsTxt,
-    robotsTxt: generateRobotsAdditions(),
+    robotsTxt: robotsPatch.additions,
     jsonLd: `${JSON.stringify(jsonLdObject, null, 2)}\n`,
+    robotsWarnings: robotsPatch.warnings,
   };
 }
 
 export function formatGeneratedAssets(assets: GeneratedAssets): string {
+  const warningBlock =
+    assets.robotsWarnings.length > 0
+      ? [
+          "===== robots.txt warnings =====",
+          ...assets.robotsWarnings.map((warning) => `- ${warning}`),
+          "",
+        ]
+      : [];
+
   return [
     "===== llms.txt =====",
     assets.llmsTxt.trimEnd(),
     "",
+    ...warningBlock,
     "===== robots.txt additions =====",
     assets.robotsTxt.trimEnd(),
     "",
