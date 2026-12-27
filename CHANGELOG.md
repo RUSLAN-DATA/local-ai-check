@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 — 2026-12-27
+
+- Investigate a 0.5.0 report that public HTTPS audits scored 0/100 with `Client network socket disconnected before secure TLS connection was established`. On a direct connection, published 0.5.0 still audited `https://example.com` and `https://www.bavarialab.de` correctly. Two real 0.5.0 gaps remain: the client pinned only the first DNS address, and it ignored `HTTP_PROXY` / `HTTPS_PROXY`.
+- Try the next validated address when a connection fails before TLS, including IPv4 after a refusing IPv6 address. Some hosts publish IPv6 first; if that path failed, 0.5.0 could score 0/100 even when IPv4 worked.
+- Keep DNS-rebinding protection: connect only to a validated public IP, send the original Host header and TLS server name, and verify the certificate against the hostname.
+- Honour `HTTP_PROXY` / `HTTPS_PROXY` with CONNECT to the pinned target IP. Do not let the proxy re-resolve the target hostname.
+
 ## 0.5.0 — 2026-12-27
 
 - Match robots.txt `*` wildcards and `$` end anchors. When Allow and Disallow both match, the longest rule wins; on equal length, Allow wins.

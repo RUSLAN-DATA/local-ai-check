@@ -87,7 +87,7 @@ Example:
 ## GitHub Action
 
 ```yaml
-- uses: RUSLAN-DATA/local-ai-check@v0.5.0
+- uses: RUSLAN-DATA/local-ai-check@v0.5.1
   with:
     url: https://example.com
     lang: de
@@ -100,7 +100,9 @@ Only public HTTP and HTTPS URLs are fetched. Localhost, private IP addresses, an
 
 ## Security
 
-The CLI resolves each hostname, rejects private addresses, and connects to the validated IP while keeping the original Host header and TLS server name. That closes the DNS-rebinding gap between lookup and connect for this local tool. The remaining risk is mainly relevant when auditing untrusted URLs on a machine inside a private network. A future server version must keep the same address pinning.
+The CLI resolves each hostname, rejects private addresses, and connects to a validated IP while keeping the original Host header and TLS server name. Certificate checks use the original hostname, not the IP. If the first validated address fails before TLS, the CLI tries the next validated address, including IPv4 after IPv6. That closes the DNS-rebinding gap between lookup and connect for this local tool. The remaining risk is mainly relevant when auditing untrusted URLs on a machine inside a private network. A future server version must keep the same address pinning.
+
+If `HTTPS_PROXY` or `HTTP_PROXY` is set, the CLI opens an HTTP CONNECT tunnel to the already validated target IP. It does not ask the proxy to resolve the target hostname. `NO_PROXY` is honoured. Node's global `fetch` does not use these variables unless the runtime enables env proxy support.
 
 ## Checks
 
