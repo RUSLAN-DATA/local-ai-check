@@ -1,3 +1,5 @@
+import { isSitemapRoot, validateXml } from "./xml.js";
+
 const LOCAL_BUSINESS_TYPES = new Set(
   [
     "LocalBusiness",
@@ -411,11 +413,11 @@ export function looksLikePhone(value: string): boolean {
 
 function namesLooselyMatch(schemaName: string, pageName: string): boolean {
   const normalize = (value: string) =>
-    value.toLowerCase().replace(/[^a-z0-9а-яёäöüß]+/gi, " ").trim();
+    value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const left = normalize(schemaName);
   const right = normalize(pageName);
   if (!left || !right) {
-    return true;
+    return false;
   }
   return left.includes(right) || right.includes(left);
 }
@@ -495,6 +497,62 @@ export function formatSchemaWarnings(warnings: SchemaWarning[]): string {
   return warnings.map((warning) => warning.detail).join(" ");
 }
 
+export interface SchemaBreakdown {
+  structure: string;
+  completeness: string;
+  dataQuality: string;
+}
+
+export function schemaBreakdown(
+  entity: SchemaEntity | null,
+  warnings: SchemaWarning[],
+  invalidJsonLdCount: number,
+): SchemaBreakdown {
+  if (!entity) {
+    return {
+      structure:
+        invalidJsonLdCount > 0
+          ? `Structure: no parseable LocalBusiness or Person JSON-LD. ${invalidJsonLdCount} JSON-LD block(s) could not be parsed.`
+          : "Structure: no parseable LocalBusiness or Person JSON-LD.",
+      completeness: "Completeness: no schema entity to inspect.",
+      dataQuality: "Data quality: no schema warnings.",
+    };
+  }
+
+  const fields =
+    entity.kind === "Person"
+      ? [
+          ["name", Boolean(entity.name)],
+          ["jobTitle", Boolean(entity.jobTitle)],
+          ["url", Boolean(entity.url)],
+          ["email or telephone", Boolean(entity.email || entity.telephone)],
+          ["LinkedIn or GitHub", entity.sameAs.some((url) => /linkedin\.|github\./i.test(url))],
+        ]
+      : [
+          ["name", Boolean(entity.name)],
+          ["telephone", Boolean(entity.telephone)],
+          ["url", Boolean(entity.url)],
+          ["address with city", Boolean(entity.addressLocality)],
+          ["postal code", Boolean(entity.postalCode)],
+          ["opening hours", entity.hasOpeningHours],
+          [
+            "maps or social links",
+            entity.sameAs.some((url) => /google\.|maps\.google|facebook\.|instagram\.|linkedin\./i.test(url)),
+          ],
+        ];
+  const present = fields.filter(([, ok]) => ok).map(([name]) => name);
+  const missing = fields.filter(([, ok]) => !ok).map(([name]) => name);
+
+  return {
+    structure: `Structure: parseable ${entity.type} JSON-LD is present.`,
+    completeness: `Completeness: present ${present.join(", ") || "none"}; missing ${missing.join(", ") || "none"}.`,
+    dataQuality:
+      warnings.length > 0
+        ? `Data quality: ${formatSchemaWarnings(warnings)}`
+        : "Data quality: no schema warnings.",
+  };
+}
+
 export function findSchemaEntity(html: string): SchemaEntity | null {
   const nodes: Record<string, unknown>[] = [];
   for (const document of extractJsonLdDocuments(html)) {
@@ -569,6 +627,14 @@ export function extractSitemapLocs(body: string): string[] {
   });
 }
 
+export function sitemapKind(body: string): "urlset" | "sitemapindex" | null {
+  const validated = validateXml(body.trim());
+  if (!validated.ok || !isSitemapRoot(validated.root)) {
+    return null;
+  }
+  return validated.root === "sitemapindex" ? "sitemapindex" : "urlset";
+}
+
 export function looksLikeSitemap(body: string, contentType: string): boolean {
   const trimmed = body.trim();
   if (!trimmed || /<html[\s>]/i.test(trimmed)) {
@@ -582,10 +648,7 @@ export function looksLikeSitemap(body: string, contentType: string): boolean {
   if (!xmlLike) {
     return false;
   }
-  const hasRoot = /<urlset[\s>]/i.test(trimmed) || /<sitemapindex[\s>]/i.test(trimmed);
-  const closed =
-    /<\/urlset>/i.test(trimmed) || /<\/sitemapindex>/i.test(trimmed);
-  return hasRoot && closed && extractSitemapLocs(trimmed).length > 0;
+  return sitemapKind(trimmed) !== null && extractSitemapLocs(trimmed).length > 0;
 }
 
 export function looksLikeLlmsTxt(body: string): boolean {
@@ -600,6 +663,23 @@ export function looksLikeLlmsTxt(body: string): boolean {
   const hasLink = /\[[^\]]+\]\(https?:\/\/[^)]+\)/i.test(trimmed) || /https?:\/\/\S+/i.test(trimmed);
   const hasSubstance = trimmed.split(/\n/).filter((line) => line.trim().length > 0).length >= 3;
   return hasHeading && hasLink && hasSubstance;
+}
+
+export function llmsUsefulnessWarning(body: string): string | null {
+  if (!looksLikeLlmsTxt(body)) {
+    return null;
+  }
+  const text = body.toLowerCase();
+  const signals = [
+    /phone|tel|telefon|\+\d/.test(text),
+    /service|leistung|angebot|about|über uns/.test(text),
+    (body.match(/\[[^\]]+\]\(https?:\/\/[^)]+\)/gi) ?? []).length >= 2,
+    /^>\s+\S+/m.test(body),
+  ].filter(Boolean).length;
+  if (signals >= 2) {
+    return null;
+  }
+  return "The file looks like generic Markdown and is missing business details such as services, contact data, or several page links.";
 }
 
 export { isCompleteLocalBusiness, isCompletePerson };

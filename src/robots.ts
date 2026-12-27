@@ -22,13 +22,21 @@ export interface RobotsPatch {
   warnings: string[];
 }
 
+const MAX_ROBOTS_RULES = 2000;
+const MAX_ROBOTS_LINE_LENGTH = 2000;
+
 function parseRobots(content: string): RobotsGroup[] {
   const groups: RobotsGroup[] = [];
   let current: RobotsGroup | null = null;
   let sawRule = false;
+  let ruleCount = 0;
 
   for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.replace(/#.*$/, "").trim();
+    if (ruleCount >= MAX_ROBOTS_RULES) {
+      break;
+    }
+    const clipped = rawLine.length > MAX_ROBOTS_LINE_LENGTH ? rawLine.slice(0, MAX_ROBOTS_LINE_LENGTH) : rawLine;
+    const line = clipped.replace(/#.*$/, "").trim();
     if (!line) {
       continue;
     }
@@ -56,6 +64,7 @@ function parseRobots(content: string): RobotsGroup[] {
     if (field === "allow" || field === "disallow") {
       sawRule = true;
       current.rules.push({ type: field, path: value });
+      ruleCount += 1;
     }
   }
 
@@ -73,14 +82,40 @@ function matchingGroups(groups: RobotsGroup[], crawler: string): RobotsGroup[] {
   return groups.filter((group) => group.agents.includes("*"));
 }
 
-function pathMatches(rulePath: string, target: string): boolean {
+function escapeRegex(value: string): string {
+  return value.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const patternCache = new Map<string, RegExp | "all">();
+
+function compiledRule(rulePath: string): RegExp | "all" | null {
   if (rulePath === "") {
+    return null;
+  }
+  const cached = patternCache.get(rulePath);
+  if (cached) {
+    return cached;
+  }
+  const anchored = rulePath.endsWith("$");
+  const pattern = anchored ? rulePath.slice(0, -1) : rulePath;
+  if (pattern === "/" && !rulePath.includes("*") && !anchored) {
+    patternCache.set(rulePath, "all");
+    return "all";
+  }
+  const compiled = new RegExp(`^${pattern.split("*").map(escapeRegex).join(".*")}${anchored ? "$" : ""}`);
+  patternCache.set(rulePath, compiled);
+  return compiled;
+}
+
+function pathMatches(rulePath: string, target: string): boolean {
+  const compiled = compiledRule(rulePath);
+  if (!compiled) {
     return false;
   }
-  if (rulePath === "/") {
+  if (compiled === "all") {
     return true;
   }
-  return target.startsWith(rulePath);
+  return compiled.test(target);
 }
 
 function isPathAllowed(groups: RobotsGroup[], targetPath: string): boolean {
@@ -142,7 +177,13 @@ export function evaluateAiCrawlers(
   const groups = parseRobots(robotsTxt);
   return AI_CRAWLERS.map((crawler) => {
     const groupsForCrawler = matchingGroups(groups, crawler);
-    const blockedPaths = targets.filter((path) => !isPathAllowed(groupsForCrawler, path));
+    const blockedPaths: string[] = [];
+    for (const path of targets) {
+      if (!isPathAllowed(groupsForCrawler, path)) {
+        blockedPaths.push(path);
+        break;
+      }
+    }
     const allowed = blockedPaths.length === 0;
     if (groupsForCrawler.length === 0) {
       return {

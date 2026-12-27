@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0 — 2026-12-27
+
+- Match robots.txt `*` wildcards and `$` end anchors. When Allow and Disallow both match, the longest rule wins; on equal length, Allow wins.
+- Read sitemap indexes, follow at most 5 child sitemaps and 500 page URLs, and do not follow nested indexes. Robots checks use real page paths.
+- Validate sitemap XML as well-formed `urlset` or `sitemapindex` documents with a bounded in-repo validator. The project stays dependency-free. A missing sitemap namespace is still accepted.
+- Split schema reporting into structure, completeness, and data quality. Numeric scoring is unchanged.
+- Pin the validated DNS address for the first request and every redirect, while keeping the original Host header and TLS server name.
+- Cap robots rules, line length, and sitemap URLs. Warn when a sitemap is truncated. Ignore sitemap URLs on other hosts.
+- Pass the normalised generate URL into starter files. Validate history entries, cap history size, and write the history file atomically.
+- Apply `compare --min-score` to the first site. Match company names with Unicode letters and numbers.
+- Treat robots.txt 4xx as unavailable and allowed by the robots standard; treat 5xx and timeouts as unconfirmed. Distinguish 404, 403, 5xx, timeout, and wrong format for `llms.txt` and sitemaps.
+- Warn when `llms.txt` looks like generic Markdown. Score stays 15 when the file still has a heading, a link, and enough lines.
+- Decode response bodies from Content-Type charset, then HTML meta charset, then UTF-8, including Windows-1252 and ISO-8859-1.
+- Audit up to 3 service pages from the sitemap as a separate report section. This does not change the main score.
+- Keep the default CLI bin test offline. Live site checks stay outside the default suite.
+
 ## 0.4.1 — 2026-12-27
 
 - Fix silent no-op when run via npx/global bin. The CLI now starts even when the executable is named `local-ai-check` without a `.js` suffix.

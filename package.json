@@ -1,6 +1,6 @@
 {
   "name": "local-ai-check",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Check whether ChatGPT, Gemini, and Perplexity can find a local business website, in language the owner understands.",
   "type": "module",
   "license": "MIT",
@@ -25,7 +25,7 @@
   "scripts": {
     "build": "tsc",
     "prepare": "npm run build",
-    "test": "tsc -p tsconfig.test.json && node --test dist-tests/tests/audit.test.js dist-tests/tests/cli-bin.test.js dist-tests/tests/generate.test.js dist-tests/tests/html.test.js dist-tests/tests/robots.test.js dist-tests/tests/security.test.js dist-tests/tests/v030.test.js",
+    "test": "tsc -p tsconfig.test.json && node --test dist-tests/tests/audit.test.js dist-tests/tests/cli-bin.test.js dist-tests/tests/generate.test.js dist-tests/tests/html.test.js dist-tests/tests/robots.test.js dist-tests/tests/security.test.js dist-tests/tests/v030.test.js dist-tests/tests/v050.test.js",
     "start": "node dist/cli.js"
   },
   "keywords": [

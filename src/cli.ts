@@ -56,6 +56,7 @@ Options:
   --format text|html|pdf|json
   --history                Save the score locally and show the change since last time.
   --min-score <n>          Exit with code 2 when the score is below this value.
+                           For compare, the threshold applies to your site.
   --out <file>             Write HTML output to a file.
   -h, --help               Show this help
 `);
@@ -164,7 +165,7 @@ async function main(argv: string[]): Promise<number> {
     const input = parseGenerateInput(flags);
     const siteUrl = normalizeSiteUrl(input.url);
     const robots = await defaultFetch(joinUrl(siteOrigin(siteUrl), "/robots.txt"));
-    const assets = generateAssets(input, robots.ok ? robots.body : null);
+    const assets = generateAssets({ ...input, url: siteUrl }, robots.ok ? robots.body : null);
     if (flags.lang) {
       const copy = messages(parseLang(flags.lang));
       process.stdout.write(`${copy.generateIntro}\n\n`);
@@ -182,14 +183,18 @@ async function main(argv: string[]): Promise<number> {
     const urls = rest.slice(1).map((value) => normalizeSiteUrl(value));
     const lang = flags.lang ? parseLang(flags.lang) : "en";
     const format = parseFormat(flags.format);
-    parseMinScore(flags["min-score"]);
+    const minScore = parseMinScore(flags["min-score"]);
     const result = await compareSites(urls, defaultFetch);
     if (format === "json") {
       process.stdout.write(formatCompareJson(result, lang));
     } else {
       process.stdout.write(formatCompareText(result, flags.lang || format !== "text" ? lang : "en"));
     }
-    return 0;
+    const mine = result.reports[0];
+    if (!mine) {
+      return 1;
+    }
+    return minScore === null ? 0 : auditExitCode(mine.score, mine.maxScore, minScore);
   }
 
   if (rest[0] === "badge") {

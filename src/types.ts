@@ -31,12 +31,30 @@ export interface CheckResult {
 export type ReportLang = "de" | "en" | "ru";
 export type ReportFormat = "text" | "html" | "pdf" | "json";
 
+export interface SchemaBreakdown {
+  structure: string;
+  completeness: string;
+  dataQuality: string;
+}
+
+export interface ServicePageFinding {
+  url: string;
+  title: boolean;
+  metaDescription: boolean;
+  faqExpected: boolean;
+  faqPresent: boolean;
+  nameConsistent: boolean;
+  detail: string;
+}
+
 export interface AuditReport {
   url: string;
   score: number;
   maxScore: number;
   checks: CheckResult[];
   schemaWarnings?: Array<{ code: string; detail: string }>;
+  schemaBreakdown?: SchemaBreakdown;
+  servicePages?: ServicePageFinding[];
   checkedAt?: string;
 }
 
@@ -60,6 +78,8 @@ export interface JsonAuditReport {
   checkedAt: string;
   checks: CheckResult[];
   warnings: Array<{ code: string; detail: string }>;
+  schemaBreakdown?: SchemaBreakdown;
+  servicePages?: ServicePageFinding[];
   history: HistoryDelta | null;
 }
 

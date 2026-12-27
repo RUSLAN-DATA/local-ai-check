@@ -66,7 +66,7 @@ npx local-ai-check https://example.com --format json
 npx local-ai-check compare mein-salon.de nachbar-salon.de anderer-salon.de --lang de
 ```
 
-The table shows every check for every site, who is ahead, and what your site is missing compared with the strongest competitor.
+The table shows every check for every site, who is ahead, and what your site is missing compared with the strongest competitor. `--min-score` applies to your site, the first URL, and exits with code 2 when that score is below the threshold.
 
 ## Score badge
 
@@ -87,7 +87,7 @@ Example:
 ## GitHub Action
 
 ```yaml
-- uses: RUSLAN-DATA/local-ai-check@v0.4.1
+- uses: RUSLAN-DATA/local-ai-check@v0.5.0
   with:
     url: https://example.com
     lang: de
@@ -97,6 +97,10 @@ Example:
 The action runs the audit, writes the score to the job summary, and fails when the score is below `min-score`. A score that meets the threshold succeeds even if it is not 100.
 
 Only public HTTP and HTTPS URLs are fetched. Localhost, private IP addresses, and redirects into a local network are rejected.
+
+## Security
+
+The CLI resolves each hostname, rejects private addresses, and connects to the validated IP while keeping the original Host header and TLS server name. That closes the DNS-rebinding gap between lookup and connect for this local tool. The remaining risk is mainly relevant when auditing untrusted URLs on a machine inside a private network. A future server version must keep the same address pinning.
 
 ## Checks
 
@@ -110,7 +114,7 @@ Only public HTTP and HTTPS URLs are fetched. Localhost, private IP addresses, an
 | Meta description | 10 |
 | Open Graph (`og:title`, `og:description`, `og:url`, `og:image`) | 15 |
 
-Schema quality warnings do not change the score. They cover a phone that does not look like a phone, an address without city or postal code, missing opening hours, a schema name that does not match the page, missing Google Maps or social `sameAs` links, and for Person a missing job title or LinkedIn/GitHub link.
+Schema quality warnings do not change the score. They cover a phone that does not look like a phone, an address without city or postal code, missing opening hours, a schema name that does not match the page, missing Google Maps or social `sameAs` links, and for Person a missing job title or LinkedIn/GitHub link. The schema section also reports structure, completeness, and data quality separately. A future release may weight data quality. 100/100 means technical readiness, not verified business data.
 
 Recommended crawlers `ChatGPT-User` and `CCBot` are reported by name. They do not change the 20-point robots.txt score.
 

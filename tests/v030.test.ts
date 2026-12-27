@@ -44,7 +44,7 @@ function sitePages(host: string, complete: boolean): Record<string, { status: nu
   return {
     [`https://${host}/`]: { status: 200, body: html },
     [`https://${host}/llms.txt`]: complete
-      ? { status: 200, body: `# Shop ${host}\n\n> Local shop in Berlin.\n\n- [Home](https://${host}/)\n`, contentType: "text/plain" }
+      ? { status: 200, body: `# Shop ${host}\n\n> Local shop in Berlin.\n\n- Phone: +49 30 123456\n- [Home](https://${host}/)\n- [Services](https://${host}/services)\n`, contentType: "text/plain" }
       : { status: 404, body: "missing", contentType: "text/plain" },
     [`https://${host}/robots.txt`]: {
       status: 200,
@@ -128,7 +128,7 @@ describe("v0.3.0 owner reports", () => {
     const parsed = JSON.parse(formatJsonReport(report, "en", null)) as typeof json;
     assert.equal(parsed.formatVersion, "1.0.0");
     assert.equal(parsed.tool, "local-ai-check");
-    assert.equal(parsed.toolVersion, "0.4.1");
+    assert.equal(parsed.toolVersion, "0.5.0");
     assert.equal(typeof parsed.score, "number");
     assert.equal(typeof parsed.maxScore, "number");
     assert.ok(Array.isArray(parsed.checks));

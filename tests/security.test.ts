@@ -60,7 +60,7 @@ describe("0.4.0 security and scoring", () => {
     const robots = report.checks.find((check) => check.id === "robots-ai");
     assert.equal(robots?.points, 0);
     assert.equal(robots?.status, "fail");
-    assert.match(robots?.detail ?? "", /unknown|could not be verified/i);
+    assert.match(robots?.detail ?? "", /unconfirmed|unknown/i);
   });
 
   it("rejects random llms.txt, empty FAQPage, and invalid sitemap XML", () => {

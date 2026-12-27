@@ -55,7 +55,7 @@ describe("auditSite", () => {
         "https://mitte-bakery.example/": { status: 200, body: html },
         "https://mitte-bakery.example/llms.txt": {
           status: 200,
-          body: "# Mitte Bakery\n\n> Local bakery in Berlin.\n\n- [Home](https://mitte-bakery.example/)\n",
+          body: "# Mitte Bakery\n\n> Local bakery in Berlin.\n\n- Phone: +49 30 123456\n- [Home](https://mitte-bakery.example/)\n- [Menu](https://mitte-bakery.example/menu)\n",
           contentType: "text/plain",
         },
         "https://mitte-bakery.example/robots.txt": {

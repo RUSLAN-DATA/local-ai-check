@@ -6,7 +6,7 @@ import type {
   ReportLang,
 } from "./types.js";
 
-export const TOOL_VERSION = "0.4.1";
+export const TOOL_VERSION = "0.5.0";
 export const FORMAT_VERSION = "1.0.0" as const;
 
 function statusWord(lang: ReportLang, status: string): string {
@@ -139,6 +139,8 @@ export function toJsonReport(
     checkedAt: report.checkedAt ?? new Date().toISOString(),
     checks: report.checks,
     warnings: report.schemaWarnings ?? [],
+    schemaBreakdown: report.schemaBreakdown,
+    servicePages: report.servicePages,
     history,
   };
 }
@@ -176,6 +178,11 @@ export function formatHtmlReport(
         <div>
           <h3>${escapeHtml(item?.title ?? check.title)} <span>${check.points}/${check.maxPoints}</span></h3>
           <p>${escapeHtml(meaning)}</p>
+          ${
+            check.id === "local-business" && report.schemaBreakdown
+              ? `<p>${escapeHtml(report.schemaBreakdown.structure)}</p><p>${escapeHtml(report.schemaBreakdown.completeness)}</p><p>${escapeHtml(report.schemaBreakdown.dataQuality)}</p>`
+              : ""
+          }
           ${extra}
         </div>
       </article>`;
@@ -237,6 +244,13 @@ export function formatHtmlReport(
     <h2>${escapeHtml(copy.trafficTitle)}</h2>
     ${checks}
     ${warnings ? `<h2>${escapeHtml(copy.warningsTitle)}</h2><ul>${warnings}</ul>` : ""}
+    ${
+      report.servicePages && report.servicePages.length > 0
+        ? `<h2>Service pages</h2><ul>${report.servicePages
+            .map((page) => `<li>${escapeHtml(page.url)}: ${escapeHtml(page.detail)}</li>`)
+            .join("")}</ul>`
+        : ""
+    }
     <h2>${escapeHtml(copy.fixesTitle)}</h2>
     ${fixes ? `<ol>${fixes}</ol>` : `<p>${escapeHtml(copy.noFixes)}</p>`}
     <p class="muted">${escapeHtml(copy.llmsNote)}</p>
