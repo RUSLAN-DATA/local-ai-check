@@ -6,7 +6,7 @@ import type {
   ReportLang,
 } from "./types.js";
 
-export const TOOL_VERSION = "0.3.0";
+export const TOOL_VERSION = "0.4.0";
 export const FORMAT_VERSION = "1.0.0" as const;
 
 function statusWord(lang: ReportLang, status: string): string {

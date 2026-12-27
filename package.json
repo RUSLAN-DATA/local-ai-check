@@ -1,6 +1,6 @@
 {
   "name": "local-ai-check",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Check whether ChatGPT, Gemini, and Perplexity can find a local business website, in language the owner understands.",
   "type": "module",
   "license": "MIT",

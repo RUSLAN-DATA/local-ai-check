@@ -87,14 +87,16 @@ Example:
 ## GitHub Action
 
 ```yaml
-- uses: RUSLAN-DATA/local-ai-check@v0.3.0
+- uses: RUSLAN-DATA/local-ai-check@v0.4.0
   with:
     url: https://example.com
     lang: de
     min-score: 70
 ```
 
-The action runs the audit, writes the score to the job summary, and fails when the score is below `min-score`.
+The action runs the audit, writes the score to the job summary, and fails when the score is below `min-score`. A score that meets the threshold succeeds even if it is not 100.
+
+Only public HTTP and HTTPS URLs are fetched. Localhost, private IP addresses, and redirects into a local network are rejected.
 
 ## Checks
 
@@ -103,8 +105,8 @@ The action runs the audit, writes the score to the job summary, and fails when t
 | `/llms.txt` | 15 |
 | `robots.txt` allows GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended | 20 |
 | schema.org `LocalBusiness` JSON-LD with name, address, telephone, and url, or `Person` JSON-LD with name, jobTitle, url, and email or telephone | 20 |
-| `FAQPage` schema | 10 |
-| `/sitemap.xml` | 10 |
+| `FAQPage` schema with at least one question and answer | 10 |
+| `/sitemap.xml` with valid XML and absolute URLs | 10 |
 | Meta description | 10 |
 | Open Graph (`og:title`, `og:description`, `og:url`, `og:image`) | 15 |
 
@@ -112,7 +114,7 @@ Schema quality warnings do not change the score. They cover a phone that does no
 
 Recommended crawlers `ChatGPT-User` and `CCBot` are reported by name. They do not change the 20-point robots.txt score.
 
-Exit codes: `0` for a perfect score, `2` when fixes remain or the score is below `--min-score`, `1` for usage or runtime errors.
+Exit codes: without `--min-score`, `0` for a perfect score and `2` when fixes remain. With `--min-score`, `0` when the score meets the threshold and `2` when it does not. `1` is used for usage or runtime errors.
 
 ## Generate starter files
 

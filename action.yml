@@ -29,5 +29,13 @@ runs:
         npm run build --prefix "${GITHUB_ACTION_PATH}"
     - name: Audit website
       shell: bash
+      env:
+        TARGET_URL: ${{ inputs.url }}
+        REPORT_LANG: ${{ inputs.lang }}
+        MIN_SCORE: ${{ inputs.min-score }}
       run: |
-        node "${GITHUB_ACTION_PATH}/dist/cli.js" "${{ inputs.url }}" --lang "${{ inputs.lang }}" --format json --min-score "${{ inputs.min-score }}"
+        node "${GITHUB_ACTION_PATH}/dist/cli.js" \
+          "$TARGET_URL" \
+          --lang "$REPORT_LANG" \
+          --format json \
+          --min-score "$MIN_SCORE"

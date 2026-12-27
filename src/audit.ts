@@ -1,5 +1,7 @@
+import { hostnameOf } from "./html.js";
 import { joinUrl, siteOrigin } from "./fetch.js";
 import {
+  extractSitemapLocs,
   isCompleteLocalBusiness,
   formatSchemaWarnings,
   isCompletePerson,
@@ -7,7 +9,7 @@ import {
   looksLikeSitemap,
   parsePageSignals,
 } from "./html.js";
-import { evaluateAiCrawlers, formatCrawlerReport } from "./robots.js";
+import { evaluateAiCrawlers, formatCrawlerReport, pathFromUrl } from "./robots.js";
 import type { AuditReport, CheckResult, FetchLike } from "./types.js";
 
 const LLMS_NOTE =
@@ -32,11 +34,17 @@ export async function auditSite(
   siteUrl: string,
   fetchResource: FetchLike,
 ): Promise<AuditReport> {
-  const origin = siteOrigin(siteUrl);
-  const homepage = await fetchResource(siteUrl.endsWith("/") ? siteUrl : `${origin}/`);
-  const llms = await fetchResource(joinUrl(origin, "/llms.txt"));
-  const robots = await fetchResource(joinUrl(origin, "/robots.txt"));
-  const sitemap = await fetchResource(joinUrl(origin, "/sitemap.xml"));
+  const requestedOrigin = siteOrigin(siteUrl);
+  const homepage = await fetchResource(siteUrl.endsWith("/") ? siteUrl : `${requestedOrigin}/`);
+  const finalOrigin =
+    homepage.ok && homepage.url ? siteOrigin(homepage.url) : requestedOrigin;
+  const redirectedAcrossHosts =
+    homepage.ok && hostnameOf(finalOrigin) !== "" && hostnameOf(finalOrigin) !== hostnameOf(requestedOrigin);
+  const [llms, robots, sitemap] = await Promise.all([
+    fetchResource(joinUrl(finalOrigin, "/llms.txt")),
+    fetchResource(joinUrl(finalOrigin, "/robots.txt")),
+    fetchResource(joinUrl(finalOrigin, "/sitemap.xml")),
+  ]);
 
   const checks: CheckResult[] = [];
 
@@ -65,8 +73,21 @@ export async function auditSite(
     );
   }
 
-  const robotsBody = robots.ok ? robots.body : null;
-  const crawlerAccess = evaluateAiCrawlers(robotsBody);
+  const sitemapPaths =
+    sitemap.ok && looksLikeSitemap(sitemap.body, sitemap.contentType)
+      ? ["/", ...extractSitemapLocs(sitemap.body).map(pathFromUrl)]
+      : ["/"];
+  const uniquePaths = [...new Set(sitemapPaths)];
+  const robotsMissing = !robots.ok && robots.status === 404;
+  const robotsUnknown = !robots.ok && robots.status !== 404;
+  const robotsBody = robots.ok ? robots.body : robotsMissing ? null : "";
+  const crawlerAccess = robotsUnknown
+    ? evaluateAiCrawlers("User-agent: *\nDisallow: /", uniquePaths).map((item) => ({
+        ...item,
+        allowed: false,
+        reason: `robots.txt could not be verified (HTTP ${robots.status || "error"}).`,
+      }))
+    : evaluateAiCrawlers(robotsBody, uniquePaths);
   const required = crawlerAccess.filter((item) => item.required);
   const recommended = crawlerAccess.filter((item) => !item.required);
   const allowedRequired = required.filter((item) => item.allowed).length;
@@ -83,21 +104,25 @@ export async function auditSite(
       points: crawlerPoints,
       maxPoints: 20,
       detail:
-        blockedRequired.length === 0 && blockedRecommended.length === 0
-          ? robots.ok
-            ? crawlerDetail
-            : `No robots.txt found; AI crawlers are allowed by default. ${crawlerDetail}`
-          : crawlerDetail,
+        robotsUnknown
+          ? `robots.txt could not be verified (HTTP ${robots.status || "error"}). AI crawler access is unknown.`
+          : blockedRequired.length === 0 && blockedRecommended.length === 0
+            ? robots.ok
+              ? crawlerDetail
+              : `No robots.txt found; AI crawlers are allowed by default. ${crawlerDetail}`
+            : crawlerDetail,
       fix:
-        blockedRequired.length === 0 && blockedRecommended.length === 0 && robots.ok
-          ? undefined
-          : blockedRequired.length > 0 || blockedRecommended.length > 0
-            ? `Allow ${[...blockedRequired, ...blockedRecommended].join(", ")} in robots.txt (Allow: /).`
-            : "Add explicit Allow rules for GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, ChatGPT-User, and CCBot.",
+        robotsUnknown
+          ? "Make /robots.txt publicly reachable, then allow the AI crawlers."
+          : blockedRequired.length === 0 && blockedRecommended.length === 0 && robots.ok
+            ? undefined
+            : blockedRequired.length > 0 || blockedRecommended.length > 0
+              ? `Allow ${[...blockedRequired, ...blockedRecommended].join(", ")} in robots.txt for the homepage and sitemap pages.`
+              : "Add explicit Allow rules for GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, ChatGPT-User, and CCBot.",
       status:
-        blockedRequired.length > 0
+        robotsUnknown || blockedRequired.length > 0
           ? "fail"
-          : blockedRecommended.length > 0 || !robots.ok
+          : blockedRecommended.length > 0 || robotsMissing
             ? "warn"
             : "pass",
     }),
@@ -111,8 +136,19 @@ export async function auditSite(
         points: 0,
         maxPoints: 0,
         status: "fail",
-        detail: `Could not fetch the homepage (HTTP ${homepage.status || "error"}).`,
+        detail: `Could not fetch the homepage (HTTP ${homepage.status || "error"}). ${homepage.body}`,
         fix: "Make sure the URL is public and returns HTML.",
+      }),
+    );
+  } else if (redirectedAcrossHosts) {
+    checks.push(
+      result({
+        id: "homepage",
+        title: "Homepage fetch",
+        points: 0,
+        maxPoints: 0,
+        status: "warn",
+        detail: `The homepage redirected from ${requestedOrigin} to ${finalOrigin}. Other files were checked on the final host.`,
       }),
     );
   }
@@ -151,7 +187,9 @@ export async function auditSite(
           detail: homepage.ok
             ? entity
               ? `Found ${entity.type} schema, but required fields are incomplete.${warningText}`
-              : "No schema.org LocalBusiness or Person JSON-LD found on the homepage."
+              : signals.invalidJsonLdCount > 0
+                ? `No valid schema.org LocalBusiness or Person JSON-LD found. ${signals.invalidJsonLdCount} JSON-LD block(s) could not be parsed.`
+                : "No schema.org LocalBusiness or Person JSON-LD found on the homepage."
             : "Skipped because the homepage could not be fetched.",
           fix: "Add LocalBusiness JSON-LD with name, address, telephone, and url, or Person JSON-LD with name, jobTitle, url, and email or telephone.",
         }),
@@ -164,7 +202,7 @@ export async function auditSite(
           title: "FAQPage schema",
           points: 10,
           maxPoints: 10,
-          detail: "Found FAQPage JSON-LD.",
+          detail: `Found FAQPage JSON-LD with ${signals.faqQuestionCount} question(s) and answers.`,
         })
       : result({
           id: "faq",
@@ -172,7 +210,7 @@ export async function auditSite(
           points: 0,
           maxPoints: 10,
           detail: homepage.ok
-            ? "No FAQPage JSON-LD found on the homepage."
+            ? "No FAQPage JSON-LD with at least one question and answer found on the homepage."
             : "Skipped because the homepage could not be fetched.",
           fix: "Add FAQPage JSON-LD for common customer questions.",
         }),
@@ -196,7 +234,7 @@ export async function auditSite(
         points: 0,
         maxPoints: 10,
         detail: sitemap.ok
-          ? "/sitemap.xml was reachable but did not look like a sitemap."
+          ? "/sitemap.xml was reachable but was not a valid sitemap with absolute URLs."
           : `/sitemap.xml was not found (HTTP ${sitemap.status || "error"}).`,
         fix: "Publish /sitemap.xml listing the canonical pages of the site.",
       }),
@@ -240,8 +278,8 @@ export async function auditSite(
       maxPoints: 15,
       detail:
         ogPresent === 4
-          ? "Found og:title, og:description, og:url, and og:image."
-          : `Found ${ogPresent}/4 core Open Graph tags.`,
+          ? "Found og:title, og:description, a valid og:url, and a valid og:image URL."
+          : `Found ${ogPresent}/4 usable Open Graph tags.`,
       fix:
         ogPresent === 4
           ? undefined

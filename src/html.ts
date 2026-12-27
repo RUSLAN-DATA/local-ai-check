@@ -63,6 +63,7 @@ export interface SchemaEntity {
   email: string;
   jobTitle: string;
   hasAddress: boolean;
+  streetAddress: string;
   addressLocality: string;
   postalCode: string;
   hasOpeningHours: boolean;
@@ -98,6 +99,8 @@ export interface PageSignals {
   hasLocalBusiness: boolean;
   hasQualifyingSchema: boolean;
   hasFaqPage: boolean;
+  faqQuestionCount: number;
+  invalidJsonLdCount: number;
   schemaEntity: SchemaEntity | null;
   schemaWarnings: SchemaWarning[];
   pageName: string;
@@ -240,7 +243,12 @@ function typesFromNode(node: unknown, into: Set<string>): void {
 }
 
 export function extractJsonLdDocuments(html: string): unknown[] {
+  return extractJsonLdParse(html).documents;
+}
+
+export function extractJsonLdParse(html: string): { documents: unknown[]; invalidCount: number } {
   const documents: unknown[] = [];
+  let invalidCount = 0;
   const pattern =
     /<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
   let match: RegExpExecArray | null;
@@ -252,10 +260,68 @@ export function extractJsonLdDocuments(html: string): unknown[] {
     try {
       documents.push(JSON.parse(raw));
     } catch {
-      // Ignore invalid JSON-LD blocks; the audit reports missing schema instead.
+      invalidCount += 1;
     }
   }
-  return documents;
+  return { documents, invalidCount };
+}
+
+function collectFaqQuestions(node: unknown, into: Array<{ question: string; answer: string }>): void {
+  if (!node || typeof node !== "object") {
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      collectFaqQuestions(item, into);
+    }
+    return;
+  }
+  const record = node as Record<string, unknown>;
+  const types = typeList(record).map((type) => type.toLowerCase());
+  if (types.includes("faqpage")) {
+    const entities = Array.isArray(record.mainEntity)
+      ? record.mainEntity
+      : record.mainEntity
+        ? [record.mainEntity]
+        : [];
+    for (const entity of entities) {
+      if (!entity || typeof entity !== "object") {
+        continue;
+      }
+      const question = entity as Record<string, unknown>;
+      const answerNode = question.acceptedAnswer;
+      const answer =
+        typeof answerNode === "string"
+          ? answerNode
+          : answerNode && typeof answerNode === "object"
+            ? asString((answerNode as Record<string, unknown>).text)
+            : "";
+      into.push({ question: asString(question.name), answer });
+    }
+  }
+  if (record["@graph"]) {
+    collectFaqQuestions(record["@graph"], into);
+  }
+}
+
+export function countValidFaqQuestions(html: string): number {
+  const questions: Array<{ question: string; answer: string }> = [];
+  for (const document of extractJsonLdDocuments(html)) {
+    collectFaqQuestions(document, questions);
+  }
+  return questions.filter((item) => item.question.length >= 8 && item.answer.length >= 12).length;
+}
+
+function looksLikeHttpUrl(value: string | null): boolean {
+  if (!value) {
+    return false;
+  }
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 export function extractJsonLdTypes(html: string): string[] {
@@ -281,6 +347,10 @@ function toLocalBusiness(record: Record<string, unknown>): SchemaEntity | null {
     email: asString(record.email),
     jobTitle: "",
     hasAddress: hasAddress(record.address),
+    streetAddress:
+      typeof record.address === "string"
+        ? record.address.trim()
+        : addressField(record.address, "streetAddress"),
     addressLocality: addressField(record.address, "addressLocality"),
     postalCode: addressField(record.address, "postalCode"),
     hasOpeningHours: hasOpeningHours(record),
@@ -302,6 +372,10 @@ function toPerson(record: Record<string, unknown>): SchemaEntity | null {
     email: asString(record.email),
     jobTitle: asString(record.jobTitle),
     hasAddress: hasAddress(record.address),
+    streetAddress:
+      typeof record.address === "string"
+        ? record.address.trim()
+        : addressField(record.address, "streetAddress"),
     addressLocality: addressField(record.address, "addressLocality"),
     postalCode: addressField(record.address, "postalCode"),
     hasOpeningHours: hasOpeningHours(record),
@@ -310,7 +384,10 @@ function toPerson(record: Record<string, unknown>): SchemaEntity | null {
 }
 
 function isCompleteLocalBusiness(entity: SchemaEntity): boolean {
-  return Boolean(entity.name && entity.hasAddress && entity.telephone && entity.url);
+  const addressOk = Boolean(
+    entity.hasAddress && entity.addressLocality && (entity.postalCode || entity.streetAddress),
+  );
+  return Boolean(entity.name && addressOk && entity.telephone && entity.url);
 }
 
 function isCompletePerson(entity: SchemaEntity): boolean {
@@ -449,9 +526,10 @@ export function parsePageSignals(html: string, pageUrl = ""): PageSignals {
     metas.find((meta) => meta.name === "description")?.content || null;
   const og = (property: string): string | null =>
     metas.find((meta) => meta.property === property)?.content || null;
+  const parsedLd = extractJsonLdParse(html);
   const jsonLdTypes = extractJsonLdTypes(html);
-  const lowered = jsonLdTypes.map((type) => type.toLowerCase());
   const schemaEntity = findSchemaEntity(html);
+  const faqQuestionCount = countValidFaqQuestions(html);
   const complete =
     schemaEntity &&
     ((schemaEntity.kind === "LocalBusiness" && isCompleteLocalBusiness(schemaEntity)) ||
@@ -463,23 +541,37 @@ export function parsePageSignals(html: string, pageUrl = ""): PageSignals {
     openGraph: {
       title: og("og:title"),
       description: og("og:description"),
-      url: og("og:url"),
-      image: og("og:image"),
+      url: looksLikeHttpUrl(og("og:url")) ? og("og:url") : null,
+      image: looksLikeHttpUrl(og("og:image")) ? og("og:image") : null,
       type: og("og:type"),
     },
     jsonLdTypes,
     hasLocalBusiness: Boolean(complete && schemaEntity?.kind === "LocalBusiness"),
     hasQualifyingSchema: Boolean(complete),
-    hasFaqPage: lowered.includes("faqpage"),
+    hasFaqPage: faqQuestionCount > 0,
+    faqQuestionCount,
+    invalidJsonLdCount: parsedLd.invalidCount,
     schemaEntity,
     schemaWarnings: schemaEntity ? schemaQualityWarnings(schemaEntity, pageUrl, pageName) : [],
     pageName,
   };
 }
 
+export function extractSitemapLocs(body: string): string[] {
+  const locs = [...body.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)].map((match) => match[1].trim());
+  return locs.filter((loc) => {
+    try {
+      const parsed = new URL(loc);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function looksLikeSitemap(body: string, contentType: string): boolean {
   const trimmed = body.trim();
-  if (!trimmed) {
+  if (!trimmed || /<html[\s>]/i.test(trimmed)) {
     return false;
   }
   const xmlLike =
@@ -487,18 +579,27 @@ export function looksLikeSitemap(body: string, contentType: string): boolean {
     trimmed.startsWith("<?xml") ||
     trimmed.includes("<urlset") ||
     trimmed.includes("<sitemapindex");
-  return xmlLike && (trimmed.includes("<urlset") || trimmed.includes("<sitemapindex") || trimmed.includes("<url>"));
+  if (!xmlLike) {
+    return false;
+  }
+  const hasRoot = /<urlset[\s>]/i.test(trimmed) || /<sitemapindex[\s>]/i.test(trimmed);
+  const closed =
+    /<\/urlset>/i.test(trimmed) || /<\/sitemapindex>/i.test(trimmed);
+  return hasRoot && closed && extractSitemapLocs(trimmed).length > 0;
 }
 
 export function looksLikeLlmsTxt(body: string): boolean {
   const trimmed = body.trim();
-  if (trimmed.length < 20) {
+  if (trimmed.length < 40) {
     return false;
   }
   if (/<html[\s>]/i.test(trimmed)) {
     return false;
   }
-  return true;
+  const hasHeading = /^#\s+\S+/m.test(trimmed);
+  const hasLink = /\[[^\]]+\]\(https?:\/\/[^)]+\)/i.test(trimmed) || /https?:\/\/\S+/i.test(trimmed);
+  const hasSubstance = trimmed.split(/\n/).filter((line) => line.trim().length > 0).length >= 3;
+  return hasHeading && hasLink && hasSubstance;
 }
 
 export { isCompleteLocalBusiness, isCompletePerson };

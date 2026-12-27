@@ -123,8 +123,12 @@ function hasGeneralDisallow(groups: RobotsGroup[]): boolean {
   );
 }
 
-export function evaluateAiCrawlers(robotsTxt: string | null): CrawlerAccess[] {
+export function evaluateAiCrawlers(
+  robotsTxt: string | null,
+  paths: string[] = ["/"],
+): CrawlerAccess[] {
   const required = new Set<string>(REQUIRED_AI_CRAWLERS);
+  const targets = paths.length > 0 ? paths : ["/"];
 
   if (robotsTxt === null) {
     return AI_CRAWLERS.map((crawler) => ({
@@ -138,7 +142,8 @@ export function evaluateAiCrawlers(robotsTxt: string | null): CrawlerAccess[] {
   const groups = parseRobots(robotsTxt);
   return AI_CRAWLERS.map((crawler) => {
     const groupsForCrawler = matchingGroups(groups, crawler);
-    const allowed = isPathAllowed(groupsForCrawler, "/");
+    const blockedPaths = targets.filter((path) => !isPathAllowed(groupsForCrawler, path));
+    const allowed = blockedPaths.length === 0;
     if (groupsForCrawler.length === 0) {
       return {
         crawler,
@@ -152,10 +157,19 @@ export function evaluateAiCrawlers(robotsTxt: string | null): CrawlerAccess[] {
       required: required.has(crawler),
       allowed,
       reason: allowed
-        ? "Allowed to crawl the homepage."
-        : "Disallowed from crawling the homepage.",
+        ? "Allowed to crawl the checked pages."
+        : `Disallowed from crawling ${blockedPaths.join(", ")}.`,
     };
   });
+}
+
+export function pathFromUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return parsed.pathname || "/";
+  } catch {
+    return "/";
+  }
 }
 
 export function generateRobotsAdditions(): string {

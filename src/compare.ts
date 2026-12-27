@@ -24,10 +24,17 @@ export async function compareSites(
   if (urls.length < 2) {
     throw new Error("compare needs your site and at least one competitor.");
   }
-  const reports: AuditReport[] = [];
-  for (const url of urls) {
-    reports.push(await auditSite(url, fetchResource));
+  const reports: AuditReport[] = new Array(urls.length);
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (next < urls.length) {
+      const index = next;
+      next += 1;
+      reports[index] = await auditSite(urls[index] as string, fetchResource);
+    }
   }
+  const workers = Array.from({ length: Math.min(3, urls.length) }, () => worker());
+  await Promise.all(workers);
   const mine = reports[0];
   const competitors = reports.slice(1);
   const leader = [...reports].sort((a, b) => b.score - a.score)[0] ?? mine;

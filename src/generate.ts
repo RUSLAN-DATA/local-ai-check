@@ -60,7 +60,7 @@ export function generateAssets(
   return {
     llmsTxt,
     robotsTxt: robotsPatch.additions,
-    jsonLd: `${JSON.stringify(jsonLdObject, null, 2)}\n`,
+    jsonLd: `${JSON.stringify(jsonLdObject, null, 2).replace(/</g, "\\u003c")}\n`,
     robotsWarnings: robotsPatch.warnings,
   };
 }

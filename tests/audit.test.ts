@@ -39,13 +39,13 @@ describe("auditSite", () => {
             "name":"Mitte Bakery",
             "url":"https://mitte-bakery.example",
             "telephone":"+49 30 123456",
-            "address":{"@type":"PostalAddress","addressLocality":"Berlin","postalCode":"10115"},
+            "address":{"@type":"PostalAddress","streetAddress":"Hauptstrasse 1","addressLocality":"Berlin","postalCode":"10115"},
             "openingHours":"Mo-Fr 08:00-18:00",
             "sameAs":["https://maps.google.com/?q=Mitte+Bakery"]
           }
         </script>
         <script type="application/ld+json">
-          {"@type":"FAQPage","mainEntity":[]}
+          {"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"When are you open?","acceptedAnswer":{"@type":"Answer","text":"We are open Monday to Friday from 8 to 18."}}]}
         </script>
       </head></html>`;
 
@@ -55,7 +55,7 @@ describe("auditSite", () => {
         "https://mitte-bakery.example/": { status: 200, body: html },
         "https://mitte-bakery.example/llms.txt": {
           status: 200,
-          body: "# Mitte Bakery\n\n> Local bakery in Berlin.\n",
+          body: "# Mitte Bakery\n\n> Local bakery in Berlin.\n\n- [Home](https://mitte-bakery.example/)\n",
           contentType: "text/plain",
         },
         "https://mitte-bakery.example/robots.txt": {

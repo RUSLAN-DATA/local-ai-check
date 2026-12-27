@@ -28,10 +28,27 @@ export async function readHistory(filePath: string): Promise<HistoryFile> {
     if (!parsed || !Array.isArray(parsed.entries)) {
       return { formatVersion: "1", entries: [] };
     }
-    return { formatVersion: "1", entries: parsed.entries };
+    return {
+      formatVersion: "1",
+      entries: parsed.entries.filter(isHistoryEntry),
+    };
   } catch {
     return { formatVersion: "1", entries: [] };
   }
+}
+
+function isHistoryEntry(value: unknown): value is HistoryEntry {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+  const entry = value as HistoryEntry;
+  return (
+    typeof entry.url === "string" &&
+    typeof entry.score === "number" &&
+    typeof entry.maxScore === "number" &&
+    typeof entry.checkedAt === "string" &&
+    Array.isArray(entry.checks)
+  );
 }
 
 export function lastEntryFor(history: HistoryFile, url: string): HistoryEntry | null {

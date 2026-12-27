@@ -3,6 +3,7 @@ import { appendFile, writeFile } from "node:fs/promises";
 import { auditSite, formatAuditReport } from "./audit.js";
 import { writeBadge } from "./badge.js";
 import { compareSites, formatCompareJson, formatCompareText } from "./compare.js";
+import { auditExitCode, parseMinScore } from "./exit.js";
 import { defaultFetch, joinUrl, normalizeSiteUrl, siteOrigin } from "./fetch.js";
 import {
   formatGeneratedAssets,
@@ -19,6 +20,16 @@ import {
 import type { HistoryDelta, ReportFormat, ReportLang } from "./types.js";
 
 const BOOLEAN_FLAGS = new Set(["history", "help"]);
+const VALUE_FLAGS = new Set([
+  "lang",
+  "format",
+  "min-score",
+  "out",
+  "name",
+  "city",
+  "phone",
+  "url",
+]);
 
 function printHelp(): void {
   console.log(`local-ai-check — audit a local business website for AI visibility
@@ -63,6 +74,9 @@ function parseFlags(argv: string[]): { flags: Record<string, string>; rest: stri
         flags[key] = "true";
         continue;
       }
+      if (!VALUE_FLAGS.has(key)) {
+        throw new Error(`Unknown option --${key}`);
+      }
       const next = argv[i + 1];
       if (!next || next.startsWith("-")) {
         throw new Error(`Missing value for --${key}`);
@@ -106,17 +120,12 @@ async function renderAudit(
   const lang: ReportLang = flags.lang ? parseLang(flags.lang) : "en";
   const report = await auditSite(reportUrl, defaultFetch);
   const history: HistoryDelta | null = flags.history ? await appendHistory(report) : null;
-  const minScore = flags["min-score"] ? Number(flags["min-score"]) : null;
-  if (minScore !== null && Number.isNaN(minScore)) {
-    throw new Error("--min-score must be a number.");
-  }
+  const minScore = parseMinScore(flags["min-score"]);
 
-  let output = "";
   if (format === "json") {
-    output = formatJsonReport(report, lang, history);
-    process.stdout.write(output);
+    process.stdout.write(formatJsonReport(report, lang, history));
   } else if (format === "html" || format === "pdf") {
-    output = formatHtmlReport(report, lang, history);
+    const output = formatHtmlReport(report, lang, history);
     const outFile = flags.out ?? "local-ai-check-report.html";
     await writeFile(outFile, output, "utf8");
     if (format === "pdf") {
@@ -125,10 +134,9 @@ async function renderAudit(
       process.stdout.write(`Wrote ${outFile}\n`);
     }
   } else if (ownerMode(flags, format)) {
-    output = formatOwnerText(report, lang, history);
-    process.stdout.write(output);
+    process.stdout.write(formatOwnerText(report, lang, history));
   } else {
-    output = formatAuditReport(report);
+    let output = formatAuditReport(report);
     if (history) {
       output += `\nHistory: ${history.previousScore} -> ${history.currentScore} (${history.delta >= 0 ? "+" : ""}${history.delta})\n`;
     }
@@ -139,10 +147,7 @@ async function renderAudit(
     `## local-ai-check\n\n**${report.url}**: ${report.score}/${report.maxScore}\n`,
   );
 
-  if (minScore !== null && report.score < minScore) {
-    return 2;
-  }
-  return report.score === report.maxScore ? 0 : 2;
+  return auditExitCode(report.score, report.maxScore, minScore);
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -175,6 +180,7 @@ async function main(argv: string[]): Promise<number> {
     const urls = rest.slice(1).map((value) => normalizeSiteUrl(value));
     const lang = flags.lang ? parseLang(flags.lang) : "en";
     const format = parseFormat(flags.format);
+    parseMinScore(flags["min-score"]);
     const result = await compareSites(urls, defaultFetch);
     if (format === "json") {
       process.stdout.write(formatCompareJson(result, lang));
@@ -207,12 +213,17 @@ async function main(argv: string[]): Promise<number> {
   return renderAudit(normalizeSiteUrl(rest[0]), flags);
 }
 
-main(process.argv.slice(2))
-  .then((code) => {
-    process.exitCode = code;
-  })
-  .catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`Error: ${message}`);
-    process.exitCode = 1;
-  });
+const entry = process.argv[1] ?? "";
+if (entry.endsWith("cli.js") || entry.endsWith("cli.ts")) {
+  main(process.argv.slice(2))
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`Error: ${message}`);
+      process.exitCode = 1;
+    });
+}
+
+export { parseFlags };

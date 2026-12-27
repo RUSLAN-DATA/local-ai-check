@@ -38,13 +38,13 @@ function sitePages(host: string, complete: boolean): Record<string, { status: nu
         <script type="application/ld+json">
           {"@type":"LocalBusiness","name":"Shop ${host}","url":"https://${host}","telephone":"+49 30 123456","address":{"addressLocality":"Berlin","postalCode":"10115"},"openingHours":"Mo-Fr 09:00-18:00","sameAs":["https://maps.google.com/?q=${host}"]}
         </script>
-        <script type="application/ld+json">{"@type":"FAQPage","mainEntity":[]}</script>
+        <script type="application/ld+json">{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"When are you open?","acceptedAnswer":{"@type":"Answer","text":"We are open Monday to Friday from 9 to 18."}}]}</script>
       </head></html>`
     : `<html><head><title>Thin ${host}</title></head><body>hello</body></html>`;
   return {
     [`https://${host}/`]: { status: 200, body: html },
     [`https://${host}/llms.txt`]: complete
-      ? { status: 200, body: `# Shop ${host}\n\n> Local shop in Berlin.\n`, contentType: "text/plain" }
+      ? { status: 200, body: `# Shop ${host}\n\n> Local shop in Berlin.\n\n- [Home](https://${host}/)\n`, contentType: "text/plain" }
       : { status: 404, body: "missing", contentType: "text/plain" },
     [`https://${host}/robots.txt`]: {
       status: 200,
@@ -128,7 +128,7 @@ describe("v0.3.0 owner reports", () => {
     const parsed = JSON.parse(formatJsonReport(report, "en", null)) as typeof json;
     assert.equal(parsed.formatVersion, "1.0.0");
     assert.equal(parsed.tool, "local-ai-check");
-    assert.equal(parsed.toolVersion, "0.3.0");
+    assert.equal(parsed.toolVersion, "0.4.0");
     assert.equal(typeof parsed.score, "number");
     assert.equal(typeof parsed.maxScore, "number");
     assert.ok(Array.isArray(parsed.checks));

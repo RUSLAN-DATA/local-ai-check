@@ -22,11 +22,11 @@ describe("parsePageSignals", () => {
             "name": "Berlin Dental",
             "url": "https://berlin-dental.example",
             "telephone": "+49 30 123456",
-            "address": { "@type": "PostalAddress", "addressLocality": "Berlin", "postalCode": "10115" },
+            "address": { "@type": "PostalAddress", "streetAddress": "Teststrasse 1", "addressLocality": "Berlin", "postalCode": "10115" },
             "openingHours": "Mo-Fr 09:00-18:00",
             "sameAs": ["https://maps.google.com/?q=Berlin+Dental"]
           },
-          { "@type": "FAQPage", "mainEntity": [] }
+          { "@type": "FAQPage", "mainEntity": [{ "@type": "Question", "name": "Do you take new patients?", "acceptedAnswer": { "@type": "Answer", "text": "Yes, new patients can book a visit online." } }] }
         ]
       }
     </script>
