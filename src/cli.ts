@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+import { realpathSync } from "node:fs";
 import { appendFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { auditSite, formatAuditReport } from "./audit.js";
 import { writeBadge } from "./badge.js";
 import { compareSites, formatCompareJson, formatCompareText } from "./compare.js";
@@ -213,9 +215,8 @@ async function main(argv: string[]): Promise<number> {
   return renderAudit(normalizeSiteUrl(rest[0]), flags);
 }
 
-const entry = process.argv[1] ?? "";
-if (entry.endsWith("cli.js") || entry.endsWith("cli.ts")) {
-  main(process.argv.slice(2))
+export function runCli(argv: string[]): void {
+  main(argv)
     .then((code) => {
       process.exitCode = code;
     })
@@ -224,6 +225,26 @@ if (entry.endsWith("cli.js") || entry.endsWith("cli.ts")) {
       console.error(`Error: ${message}`);
       process.exitCode = 1;
     });
+}
+
+function isDirectRun(): boolean {
+  const entry = process.argv[1];
+  if (!entry) {
+    return false;
+  }
+  try {
+    const invoked = realpathSync(entry);
+    const modulePath = realpathSync(fileURLToPath(import.meta.url));
+    return process.platform === "win32"
+      ? invoked.toLowerCase() === modulePath.toLowerCase()
+      : invoked === modulePath;
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectRun()) {
+  runCli(process.argv.slice(2));
 }
 
 export { parseFlags };

@@ -22,3 +22,4 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: node dist/cli.js --help
+      - run: node dist/bin.js --help

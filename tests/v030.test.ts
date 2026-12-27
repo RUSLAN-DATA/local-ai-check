@@ -128,7 +128,7 @@ describe("v0.3.0 owner reports", () => {
     const parsed = JSON.parse(formatJsonReport(report, "en", null)) as typeof json;
     assert.equal(parsed.formatVersion, "1.0.0");
     assert.equal(parsed.tool, "local-ai-check");
-    assert.equal(parsed.toolVersion, "0.4.0");
+    assert.equal(parsed.toolVersion, "0.4.1");
     assert.equal(typeof parsed.score, "number");
     assert.equal(typeof parsed.maxScore, "number");
     assert.ok(Array.isArray(parsed.checks));

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 — 2026-12-27
+
+- Fix silent no-op when run via npx/global bin. The CLI now starts even when the executable is named `local-ai-check` without a `.js` suffix.
+
 ## 0.4.0 — 2026-12-27
 
 - Fix `--min-score` so a score that meets the threshold exits 0, including in the GitHub Action.

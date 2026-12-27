@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 import type { FetchLike, FetchedResource } from "./types.js";
 
 const USER_AGENT =
-  "local-ai-check/0.4.0 (+https://github.com/RUSLAN-DATA/local-ai-check; AI visibility auditor)";
+  "local-ai-check/0.4.1 (+https://github.com/RUSLAN-DATA/local-ai-check; AI visibility auditor)";
 
 export const MAX_REDIRECTS = 5;
 export const MAX_BODY_BYTES = 2_000_000;

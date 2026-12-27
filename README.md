@@ -87,7 +87,7 @@ Example:
 ## GitHub Action
 
 ```yaml
-- uses: RUSLAN-DATA/local-ai-check@v0.4.0
+- uses: RUSLAN-DATA/local-ai-check@v0.4.1
   with:
     url: https://example.com
     lang: de
